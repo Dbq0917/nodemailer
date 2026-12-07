@@ -39,6 +39,8 @@ export default class PoolResource extends EventEmitter {
     _connection: boolean;
     /** @internal */
     _connected: boolean;
+    /** The greeting and the login are still in progress, the resource cannot take a message yet. @internal */
+    _connecting: boolean;
     /** Once closed, pending socket/authentication/release callbacks must not revive this resource. @internal */
     _closed: boolean;
     /** @internal */
@@ -107,6 +109,7 @@ export default class PoolResource extends EventEmitter {
 
         this._connection = false;
         this._connected = false;
+        this._connecting = false;
         this._closed = false;
 
         this.messages = 0;
@@ -135,6 +138,7 @@ export default class PoolResource extends EventEmitter {
      * @param callback Callback function to run once the connection is established or failed
      */
     connect(callback: PoolResourceConnectCallback): void {
+        this._connecting = true;
         // the proxy handshake, if any, counts against connectionTimeout as well
         const connectStartedAt = Date.now();
         this.pool.getSocket(Object.assign({}, this.options, { connectStartedAt }), (err, socketOptions) => {
@@ -234,14 +238,42 @@ export default class PoolResource extends EventEmitter {
                         }
 
                         this._connected = true;
+                        this._connecting = false;
                         callback(null, true);
                     });
                 } else {
                     returned = true;
                     this._connected = true;
+                    this._connecting = false;
                     return callback(null, true);
                 }
             });
+        });
+    }
+
+    /**
+     * Opens the connection and runs the login ahead of the first message, so a resource retired
+     * for maxMessages can be replaced while its old socket is still closing. The pool owns the
+     * slot, the resource only reports success or failure through its events
+     */
+    preheat(): void {
+        if (this._closed || this._connecting || this._connected) {
+            return;
+        }
+        // hidden from the scheduler until the greeting and login have completed
+        this.available = false;
+        this.connect(err => {
+            if (this._closed) {
+                // the pool was closed while the greeting was in flight, do not hand out a half-open socket
+                return;
+            }
+            if (err) {
+                // connect() already emitted 'error' and closed this resource, nothing else to do
+                return;
+            }
+            this.available = true;
+            this._startIdleTimer();
+            this.emit('available');
         });
     }
 
@@ -366,8 +398,13 @@ export default class PoolResource extends EventEmitter {
         if (this.messages >= this.options.maxMessages) {
             const err: NodemailerError = new Error('Resource exhausted');
             err.code = errors.EMAXLIMIT;
+            // retire first: the pool removes this resource from its slot list, then the
+            // replacement can preheat into that slot while this socket is still saying goodbye
             this.connection.close();
             this._fail(err);
+            // the greeting and the login of the replacement run while the old socket is still
+            // closing, so the next queued message does not wait for a fresh handshake
+            this.pool._preheatReplacement();
             return;
         }
 
@@ -431,6 +468,7 @@ export default class PoolResource extends EventEmitter {
         this._closed = true;
         this.available = false;
         this._connected = false;
+        this._connecting = false;
         this._stopIdleTimer();
         if (this.auth && this.auth.oauth2) {
             this.auth.oauth2.removeAllListeners();

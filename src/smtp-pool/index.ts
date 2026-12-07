@@ -309,10 +309,12 @@ class SMTPPool extends EventEmitter {
             return;
         }
 
-        // remove all available connections, and with `force` the busy ones too
+        // remove all available connections, including ones still preheating (a preheating
+        // resource has no queue entry yet) so a pool shut down never leaves a half-open
+        // handshake behind; with `force` the busy ones go too
         const force = !!options?.force;
         for (let i = len - 1; i >= 0; i--) {
-            if (this._connections[i] && (force || this._connections[i].available)) {
+            if (this._connections[i] && (force || this._connections[i].available || (this._connections[i]._connecting && !this._connections[i].queueEntry))) {
                 connection = this._connections[i];
                 connection.close();
                 this.logger.info(
@@ -393,10 +395,11 @@ class SMTPPool extends EventEmitter {
             return;
         }
 
-        // find first available connection
-        let connection = this._connections.find(c => c.available);
+        // find first ready connection. A preheating resource already holds a slot but is not
+        // available until its greeting and login have completed
+        let connection = this._connections.find(c => c.available && !c._connecting);
 
-        if (!connection && this._connections.length < this.options.maxConnections) {
+        if (!connection && this._connections.filter(c => !c._closed).length < this.options.maxConnections) {
             connection = this._createConnection();
         }
 
@@ -599,6 +602,37 @@ class SMTPPool extends EventEmitter {
         this._connections.push(connection);
 
         return connection;
+    }
+
+    /**
+     * Opens the replacement for a resource that is about to retire, while the old one is still
+     * closing. The preheating resource takes a pool slot immediately, so the number of warmed
+     * sessions never exceeds maxConnections even though two sockets briefly coexist.
+     * Nothing is warmed when no message is queued behind the retiring one, so a pool draining
+     * to zero keeps draining. The retiring message already counted as done at this point, so the
+     * queue, not pendingCount(), tells whether another delivery is waiting
+     * @internal
+     */
+    _preheatReplacement(): void {
+        if (this._closed || !this._queue.length) {
+            return;
+        }
+        // retiring resources are removed from the list before this runs, so everything counted
+        // here is a live slot the replacement has to make room within
+        if (this._connections.filter(c => !c._closed && (c._connecting || c._connected)).length >= this.options.maxConnections) {
+            return;
+        }
+        const connection = this._createConnection();
+        this.logger.info(
+            {
+                tnx: 'pool',
+                cid: connection.id,
+                action: 'preheat'
+            },
+            'Preheating replacement resource #%s',
+            connection.id
+        );
+        connection.preheat();
     }
 
     /** @internal */
