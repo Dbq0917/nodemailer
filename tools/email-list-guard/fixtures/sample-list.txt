@@ -1,0 +1,11 @@
+alice@example.com
+Alice Wang <alice.wang@example.com>
+张三 <zhangsan@example.cn>
+Ａｌｉｃｅ．Ｚｈａｎｇ <alice.zhang@example.com>
+李四　<lisi@example.com>
+user@example
+user@example..com
+bad-address
+@no-local.com
+user@example.c
+user@[192.168.1.1]

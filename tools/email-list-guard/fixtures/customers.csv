@@ -1,0 +1,5 @@
+姓名,城市,邮箱
+"张,三",上海,zhang.san@example.com
+李四,北京,lisi@example.cn
+王五,广州,bad-email
+赵六,,zhao@example
