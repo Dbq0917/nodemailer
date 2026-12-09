@@ -174,5 +174,38 @@ describe('DataStream', () => {
             assert.strictEqual(stream.outByteCount, output.length);
             assert.strictEqual(stream.outByteCount, 10);
         });
+
+        it('completes a run of CRs that is split over chunks', async () => {
+            const { output } = await encode(['first\r', '\r', '.second\r', 'third']);
+            assert.strictEqual(output.toString(), 'first\r\n\r\n..second\r\nthird\r\n.\r\n');
+        });
+
+        it('gives the same bytes for any split of the same message', async () => {
+            const message = Buffer.from('a\rb\n.c\r.\nd\r\n.e\r\r.f\n\n.g\r', 'latin1');
+            const whole = await encode([message]);
+            const splits = await Promise.all(
+                [1, 2, 3, 4].map(async size => {
+                    const parts: Buffer[] = [];
+                    for (let start = 0; start < message.length; start += size) {
+                        parts.push(message.subarray(start, start + size));
+                    }
+                    return { size, output: (await encode(parts)).output };
+                })
+            );
+            for (const split of splits) {
+                assert.deepStrictEqual(split.output, whole.output, `split into ${split.size} byte chunks`);
+            }
+        });
+
+        it('pushes one buffer for a payload that needs no escaping', async () => {
+            const { stream } = await encode(['plain text without dots or line breaks']);
+            assert.strictEqual(stream.outByteCount, 'plain text without dots or line breaks'.length + 5);
+        });
+
+        it('counts every inserted byte of a dotted payload', async () => {
+            const { output, stream } = await encode(['.a\r\n.b\r\n.c\r\n']);
+            assert.strictEqual(output.toString(), '..a\r\n..b\r\n..c\r\n.\r\n');
+            assert.strictEqual(stream.outByteCount, output.length);
+        });
     });
 });
