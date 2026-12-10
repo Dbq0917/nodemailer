@@ -39,6 +39,8 @@ export const ERROR_CODES = {
     // Resource errors
     EMAXLIMIT: 'Pool resource limit reached (max messages per connection)',
     EMAXRECIPIENTS: 'Recipient count exceeds maxRecipients',
+    EMAXSIZE: 'Message exceeds the configured size limit',
+    EATTACHMENT: 'Attachment could not be prepared',
 
     // Transport-specific errors
     ESENDMAIL: 'Sendmail command error',
@@ -75,6 +77,8 @@ export const ENOAUTH = 'ENOAUTH' satisfies ErrorCode;
 export const EOAUTH2 = 'EOAUTH2' satisfies ErrorCode;
 export const EMAXLIMIT = 'EMAXLIMIT' satisfies ErrorCode;
 export const EMAXRECIPIENTS = 'EMAXRECIPIENTS' satisfies ErrorCode;
+export const EMAXSIZE = 'EMAXSIZE' satisfies ErrorCode;
+export const EATTACHMENT = 'EATTACHMENT' satisfies ErrorCode;
 export const ESENDMAIL = 'ESENDMAIL' satisfies ErrorCode;
 export const ESES = 'ESES' satisfies ErrorCode;
 export const ECONFIG = 'ECONFIG' satisfies ErrorCode;

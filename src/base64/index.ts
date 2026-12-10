@@ -1,5 +1,10 @@
 import { Transform, type TransformCallback } from 'node:stream';
 
+// A multiple of three, so every slice encodes to whole base64 groups without padding in the
+// middle. A Buffer attachment arrives as one large chunk and encoding it in one call would
+// keep the input, the base64 string and the wrapped output in memory at the same time.
+const ENCODE_SLICE_SIZE = 64 * 1024 - ((64 * 1024) % 3);
+
 /**
  * Encodes a Buffer into a base64 encoded string
  *
@@ -179,7 +184,9 @@ export class Encoder extends Transform {
             buf = buf.subarray(0, buf.length - extra);
         }
 
-        this._emit(encode(buf), false);
+        for (let pos = 0; pos < buf.length; pos += ENCODE_SLICE_SIZE) {
+            this._emit(encode(buf.subarray(pos, pos + ENCODE_SLICE_SIZE)), false);
+        }
         done();
     }
 

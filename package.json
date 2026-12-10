@@ -91,6 +91,10 @@
             "import": "./dist/esm/smtp-transport/index.js",
             "require": "./dist/cjs/smtp-transport/index.js"
         },
+        "./lib/statement": {
+            "import": "./dist/esm/statement/index.js",
+            "require": "./dist/cjs/statement/index.js"
+        },
         "./lib/stream-transport": {
             "import": "./dist/esm/stream-transport/index.js",
             "require": "./dist/cjs/stream-transport/index.js"

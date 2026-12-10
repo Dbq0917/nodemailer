@@ -269,5 +269,26 @@ describe('Base64 Tests', () => {
             encoder.write(Buffer.from('h'));
             assert.strictEqual(encoder.inputBytes, 8);
         });
+
+        it('encodes a large single chunk in bounded slices', async () => {
+            const input = crypto.randomBytes(2 * 1024 * 1024 + 1);
+            const expected = base64.wrap(base64.encode(input), 76);
+            const encoder = new base64.Encoder();
+            let largestEmit = 0;
+            const emit = encoder._emit.bind(encoder);
+            encoder._emit = (value: string, final: boolean) => {
+                largestEmit = Math.max(largestEmit, value.length);
+                emit(value, final);
+            };
+            const output = await new Promise<Buffer>((resolve, reject) => {
+                const chunks: Buffer[] = [];
+                encoder.on('data', chunk => chunks.push(chunk));
+                encoder.once('error', reject);
+                encoder.once('end', () => resolve(Buffer.concat(chunks)));
+                encoder.end(input);
+            });
+            assert.strictEqual(output.toString(), expected);
+            assert.ok(largestEmit < 100 * 1024, `one emit was ${largestEmit} base64 characters`);
+        });
     });
 });
